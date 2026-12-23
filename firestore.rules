@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function validId(id) { return id.matches('^[a-zA-Z0-9_-]{2,64}$'); }
+  function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+  function owner() { return verified() && resource.data.ownerUid == request.auth.uid; }
+  function valid(id,d) {
+    let fields = ['eventId','ownerUid','coupleName','weddingDate','disposableEnabled','disposableLimit','driveFolderUrl','driveWebhookUrl','createdAt','updatedAt'];
+    return validId(id) && d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+      && d.eventId == id && d.ownerUid == request.auth.uid
+      && d.coupleName is string && d.coupleName.size() > 0 && d.coupleName.size() <= 60
+      && d.weddingDate is string && d.weddingDate.size() > 0 && d.weddingDate.size() <= 32
+      && d.disposableEnabled is bool && d.disposableLimit is int && d.disposableLimit >= 1 && d.disposableLimit <= 50
+      && d.driveFolderUrl is string && d.driveFolderUrl.size() <= 500
+      && d.driveFolderUrl.matches('^(https://.+|[a-zA-Z0-9_-]*)$')
+      && d.driveWebhookUrl is string && d.driveWebhookUrl.size() <= 500
+      && (d.driveWebhookUrl == '' || d.driveWebhookUrl.matches('^https://script[.]google[.]com/macros/s/[a-zA-Z0-9_-]+/exec$'))
+      && d.createdAt is timestamp && d.updatedAt == request.time;
+  }
+  match /wedding_events/{eventId} {
+    allow get: if validId(eventId);
+    allow list: if owner();
+    allow create: if verified() && valid(eventId,request.resource.data) && request.resource.data.createdAt == request.time;
+    allow update: if owner() && valid(eventId,request.resource.data)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleName','weddingDate','disposableEnabled','disposableLimit','driveFolderUrl','driveWebhookUrl','updatedAt']);
+    allow delete: if owner() && validId(eventId);
+  }
+  match /{document=**} { allow read,write: if false; }
+ }
+}

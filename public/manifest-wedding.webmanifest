@@ -1,0 +1,15 @@
+{
+  "id": "/kahwin.html",
+  "start_url": "/kahwin.html",
+  "scope": "/",
+  "display": "standalone",
+  "name": "Walimatul Urus Polaroid",
+  "short_name": "Walimatul Urus",
+  "lang": "ms",
+  "theme_color": "#FAF6EE",
+  "background_color": "#FAF6EE",
+  "icons": [
+    { "src": "/wedding-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/wedding-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

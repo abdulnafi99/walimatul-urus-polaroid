@@ -1,0 +1,14 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/kahwin.html" },
+    { "source": "/kahwin", "destination": "/kahwin.html" },
+    { "source": "/kahwin/", "destination": "/kahwin.html" }
+  ],
+  "headers": [
+    {
+      "source": "/manifest-wedding.webmanifest",
+      "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }]
+    },
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}
