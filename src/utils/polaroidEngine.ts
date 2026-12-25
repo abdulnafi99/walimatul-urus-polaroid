@@ -170,24 +170,57 @@ export async function tableCard(s: Settings, url: string) {
   line(c, '♡', 1600, '52px serif', '#bc9347')
   return png(c.canvas)
 }
-export async function upload(s: Settings, blob: Blob, id: string) {
+export async function upload(
+  s: Settings,
+  blob: Blob,
+  id: string,
+  meta?: { guestName?: string; wish?: string },
+) {
+  const targetFolder = folderId(s.driveFolderUrl)
+  if (!targetFolder || !s.driveWebhookUrl.trim())
+    throw Error('Lengkapkan pautan folder dan URL skrip Google Drive dahulu.')
   const imageBase64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',')[1])
     reader.onerror = reject
     reader.readAsDataURL(blob)
   })
-  const response = await fetch(s.driveWebhookUrl, {
+  const response = await fetch(s.driveWebhookUrl.trim(), {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     credentials: 'omit',
     signal: AbortSignal.timeout(45000),
     body: JSON.stringify({
-      folderId: folderId(s.driveFolderUrl),
+      folderId: targetFolder,
       imageBase64,
       mimeType: 'image/png',
       fileName: id + '.png',
+      ...(meta?.guestName?.trim() ? { guestName: meta.guestName.trim().slice(0, 60) } : {}),
+      ...(meta?.wish?.trim() ? { wish: meta.wish.trim().slice(0, 160) } : {}),
     }),
   })
-  if (!response.ok || !(await response.json()).ok) throw Error('Muat naik tidak disahkan.')
+  let result: { ok?: boolean; error?: string }
+  try {
+    result = await response.json()
+  } catch {
+    throw Error('Respons skrip tidak sah. Semak deployment Web App (Who has access: Anyone).')
+  }
+  if (!response.ok || !result?.ok)
+    throw Error(result?.error || 'Muat naik tidak disahkan oleh Google Drive.')
+}
+export async function testDriveUpload(s: Settings) {
+  await fonts()
+  const ctx = surface(640, 400)
+  ctx.fillStyle = '#fdfbf6'
+  ctx.fillRect(0, 0, 640, 400)
+  ctx.strokeStyle = '#c8a45d'
+  ctx.lineWidth = 4
+  ctx.strokeRect(20, 20, 600, 360)
+  line(ctx, 'UJIAN SAMBUNGAN GOOGLE DRIVE', 155, '600 22px Jakarta', '#967331')
+  line(ctx, s.coupleName, 225, '400 44px Fraunces', '#374f40')
+  line(ctx, 'Foto tetamu sedia masuk secara automatik.', 290, '400 20px Jakarta', '#5f7464')
+  const blob = await png(ctx.canvas)
+  const id = 'polaroid-ujian-' + Date.now()
+  await upload(s, blob, id, { guestName: 'Ujian Sistem', wish: 'Sambungan Drive berjaya!' })
+  return id + '.png'
 }

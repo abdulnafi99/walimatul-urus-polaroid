@@ -31,12 +31,33 @@ export const dateLabel = (s: string) =>
     : s
 export const validId = (id: string) => /^[a-zA-Z0-9_-]{2,64}$/.test(id)
 export function folderId(url: string) {
+  const clean = url.trim()
   return (
-    url.match(
-      /^(?:https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/)?([a-zA-Z0-9_-]+)\/?(?:\?.*)?$/,
-    )?.[1] || ''
+    clean.match(
+      /^https:\/\/drive\.google\.com\/drive\/(?:(?:mobile|u\/\d+)\/)*folders\/([a-zA-Z0-9_-]+)/,
+    )?.[1] ||
+    clean.match(/^https:\/\/drive\.google\.com\/open\?(?:.*&)?id=([a-zA-Z0-9_-]+)/)?.[1] ||
+    (/^[a-zA-Z0-9_-]+$/.test(clean) ? clean : '')
   )
 }
+export function driveFolderLink(url: string) {
+  const id = folderId(url)
+  return id ? `https://drive.google.com/drive/folders/${id}` : ''
+}
+export function polaroidFileId(guestName = '') {
+  const slug = guestName
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 20)
+  return `polaroid-${slug ? slug + '-' : ''}${crypto.randomUUID()}`
+}
+export const isDriveWebhook = (url: string) =>
+  /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+\/|macros\/)s\/[\w-]+\/exec$/.test(
+    url.trim(),
+  )
 export function validate(s: Settings) {
   if (
     !s.coupleName.trim() ||
@@ -50,10 +71,7 @@ export function validate(s: Settings) {
   if (s.driveFolderUrl || s.driveWebhookUrl) {
     if (!folderId(s.driveFolderUrl) || s.driveFolderUrl.length > 500)
       throw Error('Semak pautan atau ID folder Google Drive.')
-    if (
-      !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(s.driveWebhookUrl) ||
-      s.driveWebhookUrl.length > 500
-    )
+    if (!isDriveWebhook(s.driveWebhookUrl) || s.driveWebhookUrl.length > 500)
       throw Error('Masukkan URL Google Apps Script yang berakhir dengan /exec.')
   }
   return s

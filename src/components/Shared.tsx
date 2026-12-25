@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, Share2, Trash2, X, Copy, Check } from 'lucide-react'
-import { message } from '../types/wedding'
-import { download, share } from '../utils/polaroidEngine'
-import { photos, removePhoto, type Photo } from '../utils/galleryDb'
+import { Download, Share2, Trash2, X, Copy, Check, CloudUpload } from 'lucide-react'
+import { message, type Settings } from '../types/wedding'
+import { download, share, upload } from '../utils/polaroidEngine'
+import { photos, removePhoto, updatePhoto, type Photo } from '../utils/galleryDb'
 export function Modal({
   title,
   children,
@@ -102,30 +102,89 @@ export function PhotoActions({ photo }: { photo: Photo }) {
     </>
   )
 }
-export function Gallery({ event, close }: { event: string; close: () => void }) {
+export function Gallery({
+  event,
+  settings,
+  close,
+}: {
+  event: string
+  settings?: Settings
+  close: () => void
+}) {
   const [items, set] = useState<Photo[]>(),
     [item, select] = useState<Photo>(),
-    [error, fail] = useState('')
+    [error, fail] = useState(''),
+    [syncNote, setSyncNote] = useState(''),
+    [sending, setSending] = useState(false)
   useEffect(() => {
     photos(event)
       .then(set)
       .catch((e) => fail(message(e)))
   }, [event])
+  const hasDrive = Boolean(settings?.driveWebhookUrl)
+  async function retryUpload(photo: Photo) {
+    if (!settings?.driveWebhookUrl) return
+    setSending(true)
+    setSyncNote('Memuat naik ke Google Drive…')
+    try {
+      await upload(settings, photo.image, photo.id, {
+        guestName: photo.guestName,
+        wish: photo.wish,
+      })
+      const updated = { ...photo, uploaded: true }
+      await updatePhoto(updated)
+      set((prev) => prev?.map((i) => (i.id === photo.id ? updated : i)))
+      select(updated)
+      setSyncNote('Dimuat naik ke Google Drive pengantin.')
+    } catch (e) {
+      setSyncNote(message(e))
+    } finally {
+      setSending(false)
+    }
+  }
   return (
     <Modal title="Galeri Saya" close={close}>
       {error && <p>{error}</p>}
       {item ? (
         <div className="result">
           <BlobImage blob={item.image} alt="Polaroid" />
+          {hasDrive && (
+            <p role="status" className="note">
+              {syncNote ||
+                (item.uploaded
+                  ? 'Sudah dihantar ke Google Drive pengantin.'
+                  : 'Belum dihantar ke Google Drive pengantin.')}
+            </p>
+          )}
+          {hasDrive && !item.uploaded && (
+            <div className="actions">
+              <button
+                className="btn light"
+                disabled={sending}
+                onClick={() => retryUpload(item)}
+              >
+                <CloudUpload />
+                Hantar ke Drive
+              </button>
+            </div>
+          )}
           <PhotoActions photo={item} />
           <div className="actions">
-            <button onClick={() => select(undefined)}>Kembali</button>
+            <button
+              onClick={() => {
+                setSyncNote('')
+                select(undefined)
+              }}
+            >
+              Kembali
+            </button>
             <button
               onClick={async () => {
                 if (confirm('Padam foto ini daripada peranti anda?'))
                   try {
                     await removePhoto(item.id)
                     set(items!.filter((i) => i !== item))
+                    setSyncNote('')
                     select(undefined)
                   } catch (e) {
                     fail(message(e))
@@ -142,12 +201,29 @@ export function Gallery({ event, close }: { event: string; close: () => void }) 
           <p>
             {items?.length === 0
               ? 'Belum ada Polaroid untuk majlis ini.'
-              : 'Polaroid majlis ini disimpan pada peranti ini sahaja.'}
+              : hasDrive
+                ? 'Polaroid disimpan pada peranti ini dan dihantar automatik ke Google Drive pengantin.'
+                : 'Polaroid majlis ini disimpan pada peranti ini sahaja.'}
           </p>
           <div className="grid grid-cols-2 gap-4 mt-4">
             {items?.map((i, n) => (
-              <button key={i.id} onClick={() => select(i)} className="shadow-md">
+              <button
+                key={i.id}
+                onClick={() => {
+                  setSyncNote('')
+                  select(i)
+                }}
+                className="shadow-md relative flex-col p-0 overflow-hidden"
+              >
                 <BlobImage blob={i.image} alt={'Foto ' + (n + 1)} />
+                {hasDrive && (
+                  <span
+                    className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/65 text-white absolute bottom-2 right-2"
+                    aria-hidden
+                  >
+                    {i.uploaded ? 'Drive ✓' : 'Belum hantar'}
+                  </span>
+                )}
               </button>
             ))}
           </div>

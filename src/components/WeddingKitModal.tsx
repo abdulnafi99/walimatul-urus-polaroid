@@ -1,7 +1,27 @@
 import { useEffect, useState } from 'react'
-import { Download, Printer, LockKeyhole, Cloud, LogIn, RotateCcw, Save } from 'lucide-react'
-import { folderId, guestLink, message, quotaKey, validate, type Settings } from '../types/wedding'
-import { download, tableCard } from '../utils/polaroidEngine'
+import {
+  Download,
+  Printer,
+  LockKeyhole,
+  Cloud,
+  LogIn,
+  RotateCcw,
+  Save,
+  ExternalLink,
+  Send,
+  CheckCircle2,
+} from 'lucide-react'
+import {
+  driveFolderLink,
+  folderId,
+  guestLink,
+  isDriveWebhook,
+  message,
+  quotaKey,
+  validate,
+  type Settings,
+} from '../types/wedding'
+import { download, tableCard, testDriveUpload } from '../utils/polaroidEngine'
 import { BlobImage, CopyButton, Modal } from './Shared'
 import Promo from './WeddingPromoVideoCard'
 import script from '../Drive.gs?raw'
@@ -132,7 +152,22 @@ function SettingsTab({ settings, id, apply }: Props) {
       wait(false)
     }
   }
-  const template = script.replace('ID_FOLDER_ANDA', folderId(s.driveFolderUrl) || 'ID_FOLDER_ANDA')
+  const extractedFolderId = folderId(s.driveFolderUrl)
+  const folderHref = driveFolderLink(s.driveFolderUrl)
+  const driveReady = Boolean(extractedFolderId && isDriveWebhook(s.driveWebhookUrl))
+  const template = script.replace('ID_FOLDER_ANDA', extractedFolderId || 'ID_FOLDER_ANDA')
+  async function runDriveTest() {
+    wait(true)
+    notify('Menghantar foto ujian ke Google Drive…')
+    try {
+      const fileName = await testDriveUpload(s)
+      notify(`Berjaya! Fail ujian (${fileName}) telah masuk ke Google Drive.`)
+    } catch (e) {
+      notify('Ujian gagal: ' + message(e))
+    } finally {
+      wait(false)
+    }
+  }
   return (
     <div className="settings">
       <h3>Butiran majlis</h3>
@@ -186,15 +221,28 @@ function SettingsTab({ settings, id, apply }: Props) {
         </button>
       </div>
       <h3>Google Drive</h3>
+      <p className="note flex items-center gap-2">
+        {driveReady && <CheckCircle2 className="text-[#5f7464] w-4 h-4" />}
+        {driveReady
+          ? 'Aktif · Setiap Polaroid yang disimpan oleh tetamu akan masuk automatik ke folder Google Drive anda.'
+          : 'Belum disambungkan · Tetapkan folder Google Drive dan URL skrip supaya foto tetamu masuk automatik tanpa tetamu perlu log masuk.'}
+      </p>
       <label>
         Link Folder Google Drive
         <input
-          placeholder="Pautan atau ID folder"
+          placeholder="https://drive.google.com/drive/folders/… atau ID folder"
           value={s.driveFolderUrl}
           maxLength={500}
           onChange={(e) => field('driveFolderUrl', e.target.value.trim())}
         />
       </label>
+      {s.driveFolderUrl && (
+        <p className="note">
+          {extractedFolderId
+            ? `ID folder dikesan: ${extractedFolderId}`
+            : 'Pautan folder tidak sah. Tampal pautan folder Google Drive atau ID folder.'}
+        </p>
+      )}
       <label>
         URL Skrip Google Apps Script
         <input
@@ -204,7 +252,33 @@ function SettingsTab({ settings, id, apply }: Props) {
           onChange={(e) => field('driveWebhookUrl', e.target.value.trim())}
         />
       </label>
-      <details>
+      {(folderHref || driveReady) && (
+        <div className="actions">
+          {folderHref && (
+            <a
+              className="btn light"
+              href={folderHref}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink />
+              Buka Folder Drive
+            </a>
+          )}
+          {driveReady && (
+            <button
+              type="button"
+              className="btn light"
+              disabled={busy}
+              onClick={runDriveTest}
+            >
+              <Send />
+              Uji Muat Naik
+            </button>
+          )}
+        </div>
+      )}
+      <details open={!driveReady}>
         <summary>Panduan muat naik automatik dan kod skrip</summary>
         <ol>
           <li>Cipta folder khas di Google Drive dan tampal pautannya di atas.</li>
@@ -219,11 +293,14 @@ function SettingsTab({ settings, id, apply }: Props) {
             Pilih Deploy → New deployment → Web app. Tetapkan Execute as kepada Me dan Who has access
             kepada Anyone.
           </li>
-          <li>Benarkan akses, salin URL /exec dan tampal di atas. Simpan tetapan dan uji satu foto.</li>
+          <li>
+            Benarkan akses, salin URL /exec dan tampal di atas. Tekan <strong>Uji Muat Naik</strong>{' '}
+            dan semak fail ujian muncul dalam folder Google Drive anda.
+          </li>
         </ol>
         <p>
-          Pautan muat naik boleh digunakan oleh sesiapa yang memilikinya. Matikan deployment selepas
-          majlis.
+          Tetamu tidak perlu log masuk Google. Pautan muat naik boleh digunakan oleh sesiapa yang
+          memilikinya. Matikan deployment selepas majlis.
         </p>
         <pre>{template}</pre>
         <CopyButton value={template} label="Salin kod" />

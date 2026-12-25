@@ -14,9 +14,9 @@ import {
   Heart,
   ChevronRight,
 } from 'lucide-react'
-import { filters, message, quotaKey, type Settings } from '../types/wedding'
+import { filters, message, polaroidFileId, quotaKey, type Settings } from '../types/wedding'
 import { loadImage, png, polaroid, square, surface, upload } from '../utils/polaroidEngine'
-import { addPhoto, type Photo } from '../utils/galleryDb'
+import { addPhoto, pendingPhotos, updatePhoto, type Photo } from '../utils/galleryDb'
 import { BlobImage, Modal, PhotoActions } from './Shared'
 
 const example = '/kenangan.webp'
@@ -67,6 +67,36 @@ export default function WeddingPolaroidView({ settings: s }: { settings: Setting
     },
     [photo],
   )
+  useEffect(() => {
+    if (!s.driveWebhookUrl) return
+    let active = true
+    const syncPending = async () => {
+      if (!navigator.onLine) return
+      try {
+        const list = await pendingPhotos(key)
+        for (const item of list) {
+          if (!active) break
+          try {
+            await upload(s, item.image, item.id, {
+              guestName: item.guestName,
+              wish: item.wish,
+            })
+            await updatePhoto({ ...item, uploaded: true })
+          } catch {
+            break
+          }
+        }
+      } catch {
+        // Ignore background sync errors; user can retry from gallery.
+      }
+    }
+    syncPending()
+    window.addEventListener('online', syncPending)
+    return () => {
+      active = false
+      window.removeEventListener('online', syncPending)
+    }
+  }, [key, s])
   async function act(fn: () => Promise<void>) {
     wait(true)
     fail('')
@@ -148,17 +178,32 @@ export default function WeddingPolaroidView({ settings: s }: { settings: Setting
   }
   const render = () => polaroid(s, photo, filter, name, wish)
   async function send(p: Photo) {
-    report('Memuat naik ke Drive…')
+    report('Memuat naik ke Google Drive…')
     try {
-      await upload(s, p.image, p.id)
+      await upload(s, p.image, p.id, { guestName: p.guestName, wish: p.wish })
+      await updatePhoto({ ...p, uploaded: true })
+      result((prev) => (prev?.id === p.id ? { ...prev, uploaded: true } : prev))
       report('Dimuat naik ke Google Drive pengantin.')
-    } catch {
-      report('Muat naik tidak dapat disahkan. Foto kekal dalam galeri tempatan.')
+    } catch (e) {
+      const reason = message(e)
+      report(
+        'Muat naik tidak dapat disahkan. ' +
+          (reason ? reason + ' ' : '') +
+          'Foto kekal dalam galeri tempatan dan akan cuba dihantar semula apabila ada internet.',
+      )
     }
   }
   async function save() {
     const image = await render(),
-      p = { image, id: 'polaroid-' + crypto.randomUUID(), saved: Date.now(), event: key }
+      p: Photo = {
+        image,
+        id: polaroidFileId(name),
+        saved: Date.now(),
+        event: key,
+        uploaded: false,
+        guestName: name.trim() || undefined,
+        wish: wish.trim() || undefined,
+      }
     async function store() {
       const before = Number(localStorage.getItem(key) || 0)
       if (s.disposableEnabled && before >= s.disposableLimit) {
@@ -327,7 +372,8 @@ export default function WeddingPolaroidView({ settings: s }: { settings: Setting
         {error && <p role="alert">{error}</p>}
         {s.driveWebhookUrl && !stream && !demo && (
           <p className="note">
-            Foto, nama dan ucapan akan dihantar ke Google Drive pengantin apabila disimpan.
+            Foto, nama dan ucapan akan dihantar automatik ke Google Drive pengantin apabila
+            disimpan.
           </p>
         )}
         <input

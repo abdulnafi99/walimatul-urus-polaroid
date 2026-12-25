@@ -143,7 +143,9 @@ export default function WeddingApp() {
         </div>
         <WeddingPolaroidView key={version} settings={event} />
       </main>
-      {modal === 'gallery' && <Gallery event={quotaKey(event)} close={() => open('')} />}
+      {modal === 'gallery' && (
+        <Gallery event={quotaKey(event)} settings={event} close={() => open('')} />
+      )}
       {modal === 'kit' && (
         <Suspense
           fallback={

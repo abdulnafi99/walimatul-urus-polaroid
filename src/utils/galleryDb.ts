@@ -3,6 +3,9 @@ export interface Photo {
   event: string
   image: Blob
   saved: number
+  uploaded?: boolean
+  guestName?: string
+  wish?: string
 }
 async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -23,8 +26,13 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
   }
 }
 export const addPhoto = (p: Photo) => run('readwrite', (s) => s.add(p))
+export const updatePhoto = (p: Photo) => run('readwrite', (s) => s.put(p))
 export const removePhoto = (id: string) => run('readwrite', (s) => s.delete(id))
 export async function photos(event: string) {
   const all: Photo[] = await run('readonly', (s) => s.getAll())
   return all.filter((p) => p.event === event).sort((a, b) => b.saved - a.saved)
+}
+export async function pendingPhotos(event: string) {
+  const list = await photos(event)
+  return list.filter((p) => !p.uploaded)
 }
