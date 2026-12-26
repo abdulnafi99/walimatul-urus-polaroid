@@ -5,4 +5,5 @@ shared/
 generated_images/
 *.zip
 .env*
+!.env.example
 firebase-applet-config.json

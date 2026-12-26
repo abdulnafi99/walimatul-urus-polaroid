@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app'
+import { getApp, getApps, initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import type config from '../firebase-applet-config.example.json'
@@ -6,14 +6,20 @@ const configFile = Object.values(
   import.meta.glob<typeof config>('../firebase-applet-config.json', { eager: true, import: 'default' }),
 )[0]
 export function services() {
-  const data: typeof config = import.meta.env.VITE_FIREBASE_CONFIG
-    ? JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG)
-    : configFile
+  let data: typeof config | undefined = configFile
+  const rawEnv = import.meta.env.VITE_FIREBASE_CONFIG
+  if (typeof rawEnv === 'string' && rawEnv.trim()) {
+    try {
+      data = JSON.parse(rawEnv)
+    } catch {
+      throw Error('Format VITE_FIREBASE_CONFIG tidak sah. Semak pemboleh ubah persekitaran Vercel.')
+    }
+  }
   if (!data?.apiKey || !data.firestoreDatabaseId || data.firestoreDatabaseId === '(default)')
     throw Error(
       'Cloud Sync belum disediakan. Lengkapkan firebase-applet-config.json dengan ID pangkalan data khusus.',
     )
-  const app = initializeApp(data)
+  const app = getApps().length ? getApp() : initializeApp(data)
   return { auth: getAuth(app), db: getFirestore(app, data.firestoreDatabaseId) }
 }
 export async function login() {
