@@ -33,6 +33,10 @@ type Props = {
 }
 function Card({ settings, id }: Props) {
   const url = guestLink(settings, id)
+  const isPrivatePreview =
+    /^ais-(dev|pre)-/.test(location.hostname) ||
+    location.hostname === 'localhost' ||
+    location.hostname === '127.0.0.1'
   const [card, set] = useState<Blob>(),
     [err, fail] = useState('')
   useEffect(() => {
@@ -50,6 +54,13 @@ function Card({ settings, id }: Props) {
         <p>
           Letakkan kad ini di meja makan. Tetamu boleh imbas kod QR untuk terus membuka kamera majlis.
         </p>
+        {isPrivatePreview && (
+          <p role="alert" className="note">
+            Ini ialah pautan pratonton peribadi (tetamu akan disekat cookie/log masuk). Terbitkan
+            (Publish) aplikasi dahulu, buka pautan awam yang telah diterbitkan, kemudian jana semula
+            kad QR dari sana.
+          </p>
+        )}
         <label htmlFor="url">Pautan tetamu</label>
         <input id="url" readOnly value={url} onFocus={(e) => e.target.select()} />
         <div className="actions">
